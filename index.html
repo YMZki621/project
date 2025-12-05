@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ウォーキングアプリ（計測機能付き）</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        /* --- 共通設定 --- */
+        body {
+            font-family: "Helvetica Neue", Arial, sans-serif;
+            background-color: #e0e0e0;
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            color: #333;
+        }
+        .app-container {
+            width: 375px;
+            height: 812px;
+            background-color: #fff;
+            border-radius: 30px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.1);
+            overflow: hidden;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* --- 画面切り替え --- */
+        .screen {
+            display: none;
+            width: 100%;
+            height: 100%;
+            flex-direction: column;
+            background-color: #fff;
+            position: absolute;
+            top: 0;
+            left: 0;
+            overflow-y: auto;
+        }
+        .screen.active { display: flex; z-index: 10; }
+        .screen::-webkit-scrollbar { display: none; }
+        .screen { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* --- アプリ選択に戻るバー --- */
+        .system-return-bar {
+            background-color: #333; color: #fff; padding: 10px;
+            text-align: center; font-size: 14px; font-weight: bold;
+            cursor: pointer; flex-shrink: 0;
+        }
+        .system-return-bar:active { background-color: #555; }
+        .system-return-bar i { margin-right: 5px; }
+
+        /* --- 共通パーツ --- */
+        .content { flex: 1; padding: 20px; }
+        .back-btn { cursor: pointer; padding: 10px; font-size: 20px; }
+        .footer-nav {
+            border-top: 1px solid #eee; padding: 10px 0; display: flex;
+            justify-content: space-around; background: #fff; margin-top: auto;
+            position: sticky; bottom: 0; flex-shrink: 0;
+        }
+        .nav-item {
+            display: flex; flex-direction: column; align-items: center;
+            font-size: 12px; color: #888; cursor: pointer;
+        }
+        .nav-item i { font-size: 24px; margin-bottom: 5px; }
+        .nav-item.active { color: var(--primary-color, #333); }
+
+        /* --- 統合トップ画面 & 管理画面 --- */
+        .root-buttons {
+            display: flex; flex-direction: column; gap: 20px;
+            justify-content: center; align-items: center; height: 100%;
+        }
+        .root-btn {
+            width: 200px; padding: 20px; border-radius: 15px;
+            font-size: 18px; font-weight: bold; text-align: center;
+            cursor: pointer; transition: transform 0.1s; color: white;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .root-btn:active { transform: scale(0.95); }
+        .btn-a { background: linear-gradient(45deg, #4CAF50, #81C784); }
+        .btn-b { background: linear-gradient(45deg, #7E57C2, #B39DDB); }
+        
+        /* 管理画面用ボタン */
+        .admin-btn {
+            margin-top: 30px; padding: 10px 20px; background: #607D8B;
+            color: white; border-radius: 20px; font-size: 14px; cursor: pointer;
+        }
+        /* 管理テーブル */
+        .stats-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        .stats-table th, .stats-table td {
+            border: 1px solid #ccc; padding: 8px; text-align: center; font-size: 14px;
+        }
+        .stats-table th { background: #eee; }
+
+        /* --- アプリA スタイル --- */
+        .app-a { --primary-color: #4CAF50; }
+        .app-a .header { padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; font-weight: bold; font-size: 18px; }
+        .app-a .date-box { border: 1px solid #333; padding: 5px 15px; border-radius: 5px; }
+        .app-a .stats-section { display: flex; justify-content: space-between; align-items: center; margin-bottom: 40px; }
+        .app-a .circle-graph { width: 140px; height: 140px; border-radius: 50%; background: conic-gradient(var(--primary-color) 66%, #eee 0); display: flex; justify-content: center; align-items: center; }
+        .app-a .circle-inner { width: 120px; height: 120px; background: #fff; border-radius: 50%; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
+        .app-a .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .app-a .menu-card { border: 1px solid #ccc; border-radius: 15px; aspect-ratio: 1; display: flex; justify-content: center; align-items: center; font-weight: bold; cursor: pointer; text-align: center; background: #fff; }
+        .app-a .sub-header { padding: 20px; background: var(--primary-color); color: white; display: flex; align-items: center; font-weight: bold; }
+        .app-a table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        .app-a th, .app-a td { border-bottom: 1px solid #ddd; padding: 15px 10px; text-align: left; }
+
+        /* --- アプリB スタイル --- */
+        .app-b { --primary-color: #7E57C2; background-color: #F5F5F5; }
+        .app-b .screen { background-color: #F5F5F5; } 
+        .b-header { padding: 15px; background: #fff; display: flex; align-items: center; justify-content: space-between; font-weight: bold; font-size: 18px; }
+        .b-tabs { display: flex; background: #fff; padding: 10px 20px 0; border-bottom: 1px solid #eee; }
+        .b-tab { margin-right: 20px; padding-bottom: 10px; cursor: pointer; color: #888; font-weight: bold;}
+        .b-tab.active { border-bottom: 3px solid var(--primary-color); color: var(--primary-color); }
+        .b-stats-cards { display: flex; gap: 15px; margin-bottom: 20px; }
+        .b-card { flex: 1; background: #fff; padding: 15px; border-radius: 15px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); text-align: center; }
+        .b-card h4 { margin: 0 0 10px; font-size: 14px; color: #666; }
+        .b-card p { margin: 0; font-size: 24px; font-weight: bold; color: var(--primary-color); }
+        .b-card span { font-size: 12px; color: #888; }
+        .b-graph-area { background: #fff; border-radius: 15px; height: 250px; display: flex; justify-content: center; align-items: center; color: #aaa; font-weight: bold; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        .b-map-placeholder { flex: 1; background: #e0e0e0; display: flex; justify-content: center; align-items: center; color: #666; font-weight: bold; position: relative; background-image: url('https://maps.googleapis.com/maps/api/staticmap?center=36.5305,136.6278&zoom=15&size=400x800&sensor=false&visual_refresh=true&style=feature:all|element:labels|visibility:off'); background-size: cover; background-position: center; }
+        .map-pin { position: absolute; font-size: 40px; color: #E53935; top: 40%; left: 45%; }
+        .b-prize-header { padding: 15px; background: var(--primary-color); color: white; font-weight: bold; display: flex; align-items: center; font-size: 18px; }
+        .b-my-stamp { background: #E1BEE7; padding: 20px; margin: 20px; border-radius: 15px; text-align: center; font-weight: bold; color: var(--primary-color); }
+        .b-my-stamp p { font-size: 32px; margin: 10px 0 0; }
+        .b-prize-list { padding: 0 20px; }
+        .b-prize-item { background: #fff; padding: 15px; border-radius: 15px; margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        .prize-info h4 { margin: 0 0 5px; }
+        .prize-info p { margin: 0; font-size: 14px; color: #666; }
+        .prize-info span { color: orange; font-weight: bold; font-size: 12px;}
+        .exchange-btn { padding: 10px 20px; background: #e0e0e0; color: #888; border-radius: 25px; font-weight: bold; cursor: pointer; }
+        .exchange-btn:active { background: #bbb; }
+
+    </style>
+</head>
+<body>
+
+    <div class="app-container">
+        
+        <div id="root-screen" class="screen active" style="background: #f0f2f5;">
+            <div class="root-buttons">
+                <h2>アプリを選択してください</h2>
+                <div class="root-btn btn-a" onclick="goPage('a-main')">
+                    <i class="fas fa-walking"></i><br>アプリA<br>(ウォーキング)
+                </div>
+                <div class="root-btn btn-b" onclick="goPage('b-home')">
+                    <i class="fas fa-map-marked-alt"></i><br>アプリB<br>(野々市ウォーク風)
+                </div>
+
+                <div class="admin-btn" onclick="showStats()">
+                    <i class="fas fa-chart-bar"></i> クリック数確認（検証用）
+                </div>
+            </div>
+        </div>
+
+        <div id="admin-screen" class="screen">
+            <div class="system-return-bar" onclick="goPage('root-screen')"><i class="fas fa-chevron-left"></i> アプリ選択画面へ戻る</div>
+            <div class="content">
+                <h3><i class="fas fa-chart-line"></i> ボタンクリック集計</h3>
+                <p style="font-size:12px; color:#666;">※ブラウザを閉じても保存されます</p>
+                
+                <h4>アプリA（ウォーキング）</h4>
+                <table class="stats-table">
+                    <tr><th>ボタン名</th><th>回数</th></tr>
+                    <tr><td>QR読み取り</td><td id="count-a-qr">0</td></tr>
+                    <tr><td>スポット</td><td id="count-a-spot">0</td></tr>
+                    <tr><td>景品交換</td><td id="count-a-prize">0</td></tr>
+                    <tr><td>実績</td><td id="count-a-achieve">0</td></tr>
+                </table>
+
+                <h4>アプリB（野々市風）</h4>
+                <table class="stats-table">
+                    <tr><th>ボタン名</th><th>回数</th></tr>
+                    <tr><td>ホーム(Footer)</td><td id="count-b-home">0</td></tr>
+                    <tr><td>マップ(Footer)</td><td id="count-b-map">0</td></tr>
+                    <tr><td>景品交換(Footer)</td><td id="count-b-prize-tab">0</td></tr>
+                    <tr><td>リワードA交換</td><td id="count-b-exc-a">0</td></tr>
+                    <tr><td>リワードB交換</td><td id="count-b-exc-b">0</td></tr>
+                </table>
+                </div>
+        </div>
+
+
+        <div id="a-main" class="screen app-a">
+            <div class="system-return-bar" onclick="goPage('root-screen')">
+                <i class="fas fa-chevron-left"></i> アプリ選択画面へ戻る
+            </div>
+            <div class="header">
+                <div class="date-box">日付 11月25日</div>
+                <div>歩数: 3300</div>
+            </div>
+            <div class="content">
+                <div class="stats-section">
+                    <div class="circle-graph">
+                        <div class="circle-inner">
+                            <i class="fas fa-walking" style="color:var(--primary-color); margin-bottom:5px;"></i>
+                            <div style="font-size:28px; font-weight:bold;">3300</div>
+                            <div style="font-size:12px; color:#888;">/ 5000</div>
+                        </div>
+                    </div>
+                    <div class="stats-details">
+                        <div class="stat-item"><div class="stat-icon" style="background:#ffebee; color:#f44336;"><i class="fas fa-fire"></i></div><div><div style="font-size:12px; color:#888;">カロリー</div><b>78 kcal</b></div></div>
+                        <div class="stat-item"><div class="stat-icon" style="background:#e3f2fd; color:#2196f3;"><i class="fas fa-road"></i></div><div><div style="font-size:12px; color:#888;">距離</div><b>2.38 km</b></div></div>
+                        <div class="stat-item"><div class="stat-icon" style="background:#fff3e0; color:#ff9800;"><i class="fas fa-clock"></i></div><div><div style="font-size:12px; color:#888;">時間</div><b>32 分</b></div></div>
+                    </div>
+                </div>
+                <div class="menu-grid">
+                    <div class="menu-card" onclick="countClick('a_qr'); goPage('a-qr')">QR読み取り</div>
+                    <div class="menu-card" onclick="countClick('a_spot'); goPage('a-spot')">どこにあるのか<br>(スポット)</div>
+                    <div class="menu-card" onclick="countClick('a_prize'); goPage('a-prize')">景品交換</div>
+                    <div class="menu-card" onclick="countClick('a_achieve'); goPage('a-achieve')">実績</div>
+                </div>
+            </div>
+            <div class="footer-nav">
+                <div class="nav-item active"><i class="fas fa-home"></i>ホーム</div>
+                <div class="nav-item"><i class="far fa-compass"></i>マップ</div>
+                <div class="nav-item"><i class="far fa-user"></i>設定</div>
+            </div>
+        </div>
+
+        <div id="a-qr" class="screen app-a">
+            <div class="system-return-bar" onclick="goPage('root-screen')"><i class="fas fa-chevron-left"></i> アプリ選択画面へ戻る</div>
+            <div class="sub-header"><span class="back-btn" onclick="goPage('a-main')"><i class="fas fa-arrow-left"></i></span>QR読み取り</div>
+            <div class="content" style="display:flex; justify-content:center; align-items:center; flex-direction:column;">
+                <i class="fas fa-qrcode" style="font-size:80px; margin-bottom:20px;"></i><p>読み取りを行う</p>
+            </div>
+        </div>
+        <div id="a-spot" class="screen app-a">
+            <div class="system-return-bar" onclick="goPage('root-screen')"><i class="fas fa-chevron-left"></i> アプリ選択画面へ戻る</div>
+            <div class="sub-header"><span class="back-btn" onclick="goPage('a-main')"><i class="fas fa-arrow-left"></i></span>どこにあるのか</div>
+            <div class="content"><table><tr><th>目的地</th></tr><tr><td>A</td></tr><tr><td>B</td></tr><tr><td>C</td></tr><tr><td>D</td></tr></table></div>
+        </div>
+        <div id="a-prize" class="screen app-a">
+            <div class="system-return-bar" onclick="goPage('root-screen')"><i class="fas fa-chevron-left"></i> アプリ選択画面へ戻る</div>
+            <div class="sub-header"><span class="back-btn" onclick="goPage('a-main')"><i class="fas fa-arrow-left"></i></span>景品交換</div>
+            <div class="content"><table><tr><th>景品</th><th>必要スタンプ</th></tr><tr><td>A</td><td>スタンプ 2個</td></tr><tr><td>B</td><td>スタンプ 5個</td></tr><tr><td>C</td><td>スタンプ 10個</td></tr></table></div>
+        </div>
+        <div id="a-achieve" class="screen app-a">
+            <div class="system-return-bar" onclick="goPage('root-screen')"><i class="fas fa-chevron-left"></i> アプリ選択画面へ戻る</div>
+            <div class="sub-header"><span class="back-btn" onclick="goPage('a-main')"><i class="fas fa-arrow-left"></i></span>実績</div>
+            <div class="content">
+                <ul style="list-style:none; padding:0;">
+                    <li style="display:flex; justify-content:space-between; padding:15px 0; border-bottom:1px solid #eee;"><span>累計歩数</span><b>150,000 歩</b></li>
+                    <li style="display:flex; justify-content:space-between; padding:15px 0; border-bottom:1px solid #eee;"><span>スタンプ数</span><b>12 個</b></li>
+                </ul>
+            </div>
+        </div>
+
+
+        <div id="b-home" class="screen app-b">
+            <div class="system-return-bar" onclick="goPage('root-screen')">
+                <i class="fas fa-chevron-left"></i> アプリ選択画面へ戻る
+            </div>
+            <div class="b-header">
+                <i class="fas fa-bars"></i>
+                <span>野々市ウォーク</span>
+                <span></span>
+            </div>
+            <div class="b-tabs">
+                <div class="b-tab active">今日の記録</div>
+                <div class="b-tab">スタンプ台帳</div>
+                <div class="b-tab">詳細</div>
+            </div>
+            <div class="content">
+                <div class="b-stats-cards">
+                    <div class="b-card">
+                        <h4>今日集めたスタンプ</h4>
+                        <p>0 個</p>
+                        <span>スタンプをゲットしましょう！</span>
+                    </div>
+                    <div class="b-card">
+                        <h4>歩いた歩数</h4>
+                        <p>0 歩</p>
+                        <span>目標: 8,000歩</span>
+                    </div>
+                </div>
+                <div style="background:#fff; padding:15px; border-radius:15px;">
+                    <h4 style="margin:0 0 15px;">歩いた歩数</h4>
+                    <div class="b-graph-area">
+                        グラフデータなし
+                    </div>
+                </div>
+            </div>
+            <div class="footer-nav">
+                <div class="nav-item active" onclick="countClick('b_home'); goPage('b-home')"><i class="fas fa-home"></i>ホーム</div>
+                <div class="nav-item" onclick="countClick('b_map'); goPage('b-map')"><i class="far fa-map"></i>マップ</div>
+                <div class="nav-item" onclick="countClick('b_prize_tab'); goPage('b-prize')"><i class="fas fa-gift"></i>景品交換</div>
+            </div>
+        </div>
+
+        <div id="b-map" class="screen app-b">
+            <div class="system-return-bar" onclick="goPage('root-screen')"><i class="fas fa-chevron-left"></i> アプリ選択画面へ戻る</div>
+            <div class="b-map-placeholder">
+                <i class="fas fa-map-marker-alt map-pin"></i>
+            </div>
+            <div class="footer-nav">
+                <div class="nav-item" onclick="countClick('b_home'); goPage('b-home')"><i class="fas fa-home"></i>ホーム</div>
+                <div class="nav-item active" onclick="countClick('b_map'); goPage('b-map')"><i class="far fa-map"></i>マップ</div>
+                <div class="nav-item" onclick="countClick('b_prize_tab'); goPage('b-prize')"><i class="fas fa-gift"></i>景品交換</div>
+            </div>
+        </div>
+
+        <div id="b-prize" class="screen app-b">
+            <div class="system-return-bar" onclick="goPage('root-screen')"><i class="fas fa-chevron-left"></i> アプリ選択画面へ戻る</div>
+            <div class="b-prize-header">
+                <span class="back-btn" onclick="goPage('b-home')" style="margin-right:10px;"><i class="fas fa-times"></i></span>
+                特典交換
+            </div>
+            <div class="content" style="padding:0;">
+                <div class="b-my-stamp">
+                    現在のスタンプ数
+                    <p>0 個</p>
+                </div>
+                <div class="b-prize-list">
+                    <div class="b-prize-item">
+                        <div class="prize-img" style="width:50px; height:50px; background:#ddd; border-radius:10px; margin-right:15px;"></div>
+                        <div class="prize-info" style="flex:1;">
+                            <h4>リワードA</h4>
+                            <p>5スタンプでーをゲット！</p>
+                        </div>
+                        <div class="exchange-btn" onclick="countClick('b_exc_a'); alert('交換しました（カウントしました）')">交換</div>
+                    </div>
+                    <div class="b-prize-item">
+                        <div class="prize-img" style="width:50px; height:50px; background:#ddd; border-radius:10px; margin-right:15px;"></div>
+                        <div class="prize-info" style="flex:1;">
+                            <h4>リワードB</h4>
+                            <p>10スタンプでーをゲット！</p>
+                        </div>
+                        <div class="exchange-btn" onclick="countClick('b_exc_b'); alert('交換しました（カウントしました）')">交換</div>
+                    </div>
+                </div>
+            </div>
+             <div class="footer-nav">
+                <div class="nav-item" onclick="countClick('b_home'); goPage('b-home')"><i class="fas fa-home"></i>ホーム</div>
+                <div class="nav-item" onclick="countClick('b_map'); goPage('b-map')"><i class="far fa-map"></i>マップ</div>
+                <div class="nav-item active" onclick="countClick('b_prize_tab'); goPage('b-prize')"><i class="fas fa-gift"></i>景品交換</div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // 1. 画面切り替え
+        function goPage(targetId) {
+            const screens = document.querySelectorAll('.screen');
+            screens.forEach(screen => {
+                screen.classList.remove('active');
+            });
+            const targetScreen = document.getElementById(targetId);
+            if (targetScreen) {
+                targetScreen.classList.add('active');
+                targetScreen.scrollTop = 0;
+            }
+        }
+
+        // 2. クリック計測機能
+        // ローカルストレージキー
+        const STORAGE_KEY = 'walking_app_click_counts';
+
+        // カウントを増やす関数
+        function countClick(btnId) {
+            // 現在のデータを取得
+            let data = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+            
+            // カウントアップ
+            if (!data[btnId]) {
+                data[btnId] = 0;
+            }
+            data[btnId]++;
+
+            // 保存
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+            console.log(`Clicked ${btnId}: ${data[btnId]}`);
+        }
+
+        // 3. 管理画面表示
+        function showStats() {
+            // 最新のデータを取得
+            let data = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+
+            // HTMLに反映
+            // アプリA
+            document.getElementById('count-a-qr').innerText = data['a_qr'] || 0;
+            document.getElementById('count-a-spot').innerText = data['a_spot'] || 0;
+            document.getElementById('count-a-prize').innerText = data['a_prize'] || 0;
+            document.getElementById('count-a-achieve').innerText = data['a_achieve'] || 0;
+
+            // アプリB
+            document.getElementById('count-b-home').innerText = data['b_home'] || 0;
+            document.getElementById('count-b-map').innerText = data['b_map'] || 0;
+            document.getElementById('count-b-prize-tab').innerText = data['b_prize_tab'] || 0;
+            document.getElementById('count-b-exc-a').innerText = data['b_exc_a'] || 0;
+            document.getElementById('count-b-exc-b').innerText = data['b_exc_b'] || 0;
+
+            // 画面移動
+            goPage('admin-screen');
+        }
+    </script>
+</body>
+</html>
